@@ -121,7 +121,42 @@ async fn prepare(cfg: &ConvodumpConfig) -> Result<(EngineInfo, std::path::PathBu
             "offline".into()
         },
         language_requested: cfg.engine.language.clone(),
+        // Filled per job when the affect stage runs; startup reports the configuration only.
+        affect: None,
     };
+    // Report the affect stage's presence and models at startup so an operator can see whether a
+    // document will carry emotion and sentiment before a job is uploaded.
+    if cfg.engine.affect {
+        match tool_output(&cfg.engine.affect_bin, "--version").await {
+            Ok(v) => tracing::info!(
+                affect = %v.trim(),
+                emotion_model = %cfg.engine.emotion_model,
+                sentiment_model = %cfg.engine.sentiment_model,
+                "affect stage available"
+            ),
+            Err(e) => tracing::warn!(
+                affect_bin = %cfg.engine.affect_bin,
+                error = %e,
+                "affect is enabled but the stage program did not answer; documents will omit emotion and sentiment"
+            ),
+        }
+    }
+    // Report the repair stage's presence at startup, so an operator can see whether a document will
+    // carry repaired text before a job is uploaded.
+    if cfg.engine.repair {
+        match tool_output(&cfg.engine.repair_bin, "--version").await {
+            Ok(v) => tracing::info!(
+                repair = %v.trim(),
+                batch = cfg.engine.repair_batch,
+                "repair stage available"
+            ),
+            Err(e) => tracing::warn!(
+                repair_bin = %cfg.engine.repair_bin,
+                error = %e,
+                "repair is enabled but the stage program did not answer; documents will omit repaired text"
+            ),
+        }
+    }
     Ok((info, work_dir))
 }
 
@@ -136,6 +171,14 @@ pub async fn run(args: ServerRunArgs, global: &GlobalArgs, reporter: Arc<dyn Rep
             return hs_common::exit_codes::USAGE_ERROR;
         }
     };
+    let level = if global.verbose { "debug" } else { "info" };
+    // Logs go to stderr and never contain file names or transcript text. Installed before
+    // `prepare` so the stage probes it runs are visible.
+    let _ = tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_env_filter(tracing_subscriber::EnvFilter::new(level))
+        .try_init();
+
     let (engine, work_dir) = match prepare(&cfg).await {
         Ok(v) => v,
         Err(e) => {
@@ -143,13 +186,6 @@ pub async fn run(args: ServerRunArgs, global: &GlobalArgs, reporter: Arc<dyn Rep
             return e.code;
         }
     };
-
-    let level = if global.verbose { "debug" } else { "info" };
-    // Logs go to stderr and never contain file names or transcript text.
-    let _ = tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .with_env_filter(tracing_subscriber::EnvFilter::new(level))
-        .try_init();
 
     let bind = cfg.server.bind.clone();
     let listener = match tokio::net::TcpListener::bind(&bind).await {

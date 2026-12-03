@@ -11,7 +11,7 @@ const NEMO_FIXTURE: &str =
 #[test]
 fn render_text_lists_header_and_segments() {
     let doc = ConvoDump {
-        schema_version: 1,
+        schema_version: 3,
         convodump_version: "0.1.0".into(),
         source: Source {
             file_name: "clip.m4a".into(),
@@ -37,6 +37,7 @@ fn render_text_lists_header_and_segments() {
             diarization_preset: String::new(),
             recognition_mode: "offline".into(),
             language_requested: "auto".into(),
+            affect: None,
         },
         transcript: build_transcript(parse_nemo_json(NEMO_FIXTURE).unwrap()),
         timing: Timing {

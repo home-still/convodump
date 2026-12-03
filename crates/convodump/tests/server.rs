@@ -27,6 +27,7 @@ fn engine_info() -> EngineInfo {
         diarization_preset: "v3-offline".into(),
         recognition_mode: "offline-chunked".into(),
         language_requested: "auto".into(),
+        affect: None,
     }
 }
 
@@ -159,7 +160,7 @@ async fn full_job_returns_document_and_leaves_nothing_behind() {
     assert_eq!(resp.status(), 200);
     let doc: ConvoDump = resp.json().await.unwrap();
 
-    assert_eq!(doc.schema_version, 2);
+    assert_eq!(doc.schema_version, 3);
     assert_eq!(doc.source.file_name, "clip.m4a");
     assert_eq!(doc.source.size_bytes, 16);
     assert_eq!(doc.source.sha256.len(), 64);

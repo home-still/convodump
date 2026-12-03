@@ -1,10 +1,15 @@
 # ConvoDump
 
-One job: take an audio or video file, return one JSON document with the media metadata, a
-speaker-diarized transcript, segment and word time codes.
+One job: take an audio or video file, return one document (YAML or JSON) with the media
+metadata, a speaker-diarized transcript, segment and word time codes.
 
 ```
-media file ──upload──▶ convodump server ──▶ ffprobe ─▶ ffmpeg (16 kHz mono) ─▶ nemo-speech ─▶ JSON
+media file ──upload──▶ convodump server
+                          ├─ ffprobe ─ media metadata
+                          ├─ ffmpeg 16 kHz mono ─ nemo-speech ─ recognized, diarized turns
+                          ├─ affect  ─ per-turn emotion and sentiment
+                          └─ repair  ─ per-turn repaired text (opt-in)
+                                       ─▶ one JSON or YAML document
 ```
 
 * ASR: [`nvidia/nemotron-3.5-asr-streaming-0.6b`](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
@@ -36,11 +41,19 @@ nemo-speech pull nvidia/Nemotron-3-Diarization
 ## Use
 
 ```sh
-convodump media run talk.m4a                       # speaker turns, one per line
+convodump media run talk.m4a                       # the YAML document on stdout (default)
+convodump media run talk.m4a --format text         # speaker turns, one per line
 convodump media run talk.m4a --output json         # the full document, one compact line
-convodump media run a.mp4 b.wav --out-dir out      # out/a.convodump.json, out/b.convodump.json
+convodump media run a.mp4 b.wav --out-dir out      # out/a.convodump.yaml, out/b.convodump.yaml
+convodump media run a.mp4 --out-dir out --format both
+                                                   # out/a.convodump.json and .yaml, one transcription
 convodump server status                            # health of the configured server
 ```
+
+`--format` is `yaml` (default), `json`, `text` or `both`; `both` writes the JSON and the YAML
+from one transcription and needs `--out-dir`. With `--out-dir` the file takes the format's
+suffix (`.convodump.yaml`, `.convodump.json`, `.convodump.txt`). The global `--output json|ndjson`
+still wins for machines: it prints the compact JSON document regardless of `--format`.
 
 ```
 talk.m4a  duration 00:00:07.000  speakers 2  language en
@@ -51,11 +64,11 @@ talk.m4a  duration 00:00:07.000  speakers 2  language en
 Exit codes: `0` success, `1` general error, `2` usage or configuration error, `3` server
 unreachable, `4` partial success (some files failed).
 
-## Output schema (`schema_version` 2)
+## Output schema (`schema_version` 3)
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "convodump_version": "0.2.0",
   "source": { "file_name": "talk.m4a", "size_bytes": 123456, "sha256": "…" },
   "media": {
@@ -68,15 +81,20 @@ unreachable, `4` partial success (some files failed).
   },
   "engine": { "name": "nemo-speech", "version": "…", "asr_model": "…", "diarization_model": "…",
               "diarization_preset": "v3-offline", "recognition_mode": "offline-chunked",
-              "language_requested": "auto" },
+              "language_requested": "auto",
+              "affect": { "emotion_model": "…", "sentiment_model": "…" } },
   "transcript": {
     "text": "alpha bravo charlie echo foxtrot",
     "languages": ["en"], "duration_s": 7.0, "confidence": 0.93,
-    "speakers": [ { "id": "S1", "word_count": 3, "segment_count": 1, "talk_time_s": 1.2, "first_start_s": 0.0 } ],
+    "speakers": [ { "id": "S1", "word_count": 3, "segment_count": 1, "talk_time_s": 1.2, "first_start_s": 0.0,
+                    "emotion": { "top": "neutral", "scores": { "neutral": 0.8, "…": 0.0 } } } ],
     "segments": [ { "index": 0, "speaker": "S1", "start_s": 0.0, "end_s": 1.4, "start_tc": "00:00:00.000", "end_tc": "00:00:01.400",
-                    "text": "alpha bravo charlie", "first_word": 0, "last_word": 2 } ],
+                    "duration_s": 1.4, "confidence": 0.91, "text": "alpha bravo charlie",
+                    "text_repaired": "alpha bravo charlie",
+                    "first_word": 0, "last_word": 2 } ],
     "words": [ { "index": 0, "text": "alpha", "start_s": 0.0, "end_s": 0.4, "confidence": 0.99, "speaker": "S1" } ],
-    "unattributed_word_count": 0
+    "unattributed_word_count": 0,
+    "repair": { "model": "…", "unchanged": 0 }
   },
   "timing": { "probe_ms": 40, "decode_ms": 300, "diarize_ms": 2400, "engine_ms": 2100, "total_ms": 4900 }
 }
@@ -89,6 +107,12 @@ unreachable, `4` partial success (some files failed).
   recognition, `offline` when it fit in one pass.
 * `format.filename` from ffprobe is dropped: it is the server's temp path.
 * A transcript with text but no word timings is an error, not a degraded result.
+* `duration_s` is `end_s - start_s`, rounded to the millisecond like the other times, so a reader
+  computing it gets the same number. `confidence` is the mean of the turn's word confidences.
+* `text` is what the engine returned and is the source of record. `text_repaired` is the same
+  words with ASR errors repaired by `engine.repair_bin` (opt-in, `engine.repair: true`); it is
+  absent when that stage did not run or declined the turn. `transcript.repair` names the model
+  and counts the turns it returned unchanged.
 
 ## Configuration
 
@@ -103,6 +127,9 @@ client:
 server:
   bind: 127.0.0.1:7450
   token: "<token>"
+engine:
+  affect: true          # per-turn emotion + sentiment
+  repair: false         # opt-in: needs a reachable model endpoint
 ```
 
 The server refuses to start without `server.token`; clients refuse to upload without

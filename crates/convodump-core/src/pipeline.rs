@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use tokio::process::Command;
 
+use crate::affect::run_affect;
 use crate::chunk::plan_cuts;
 use crate::config::EngineConfig;
 use crate::diarize::run_diarize;
@@ -13,6 +14,7 @@ use crate::engine::{parse_nemo_json, EngineTranscript, EngineWord};
 use crate::error::{stderr_tail, ConvodumpError, Result};
 use crate::models::{ConvoDump, EngineInfo, Source, Timing, ENGINE_NAME, SCHEMA_VERSION};
 use crate::probe::parse_ffprobe;
+use crate::repair::run_repair;
 use crate::segments::build_transcript_with_turns;
 
 const AUDIO_CHANNELS: &str = "1";
@@ -170,7 +172,31 @@ pub async fn run_job(
     }
     let engine_ms = t.elapsed().as_millis() as u64;
 
-    let transcript = build_transcript_with_turns(merged.finish(), &turns);
+    let mut transcript = build_transcript_with_turns(merged.finish(), &turns);
+
+    // 5. affect: per-turn voice emotion and text sentiment. A failure here is not a job failure.
+    let (affect, affect_skipped) = match run_affect(
+        cfg,
+        &wav,
+        &mut transcript.segments,
+        &mut transcript.speakers,
+        job_dir,
+    )
+    .await
+    {
+        Ok((models, skipped)) => (models, skipped),
+        Err(e) => {
+            eprintln!("affect stage skipped: {e}");
+            (None, 0)
+        }
+    };
+    transcript.affect_skipped_segments = affect_skipped;
+
+    // 6. repair: ASR errors fixed by a language model. `text` is untouched; a failure is not a job failure.
+    match run_repair(cfg, &mut transcript.segments, job_dir).await {
+        Ok(models) => transcript.repair = models,
+        Err(e) => eprintln!("repair stage skipped: {e}"),
+    }
 
     Ok(ConvoDump {
         schema_version: SCHEMA_VERSION,
@@ -185,6 +211,7 @@ pub async fn run_job(
             diarization_preset: cfg.diarization_preset.clone(),
             recognition_mode: recognition_mode.into(),
             language_requested: language.into(),
+            affect,
         },
         transcript,
         timing: Timing {

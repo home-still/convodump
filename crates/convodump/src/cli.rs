@@ -6,7 +6,9 @@ use hs_common::global_args::GlobalArgs;
 const EXAMPLES: &str = "\
 Examples:
   convodump media run talk.m4a                    Print a diarized, time-coded transcript
-  convodump media run a.mp4 --out-dir out         Write out/a.convodump.json
+  convodump media run a.mp4 --out-dir out         Write out/a.convodump.yaml
+  convodump media run a.mp4 --out-dir out --format both
+                                                  Write out/a.convodump.json and .yaml
   convodump media run talk.m4a --output json      One compact JSON document on stdout
   convodump server run                            Serve the transcription API
   convodump server status                         Check the configured server
@@ -71,9 +73,13 @@ pub struct MediaRunArgs {
     #[arg(long, value_name = "CODE")]
     pub language: Option<String>,
 
-    /// Write <DIR>/<file stem>.convodump.json instead of printing the result
+    /// Write <DIR>/<file stem>.convodump.<suffix> instead of printing the result
     #[arg(long, value_name = "DIR")]
     pub out_dir: Option<PathBuf>,
+
+    /// Format written into --out-dir, or to stdout without it: yaml | json | text | both
+    #[arg(long, value_name = "FORMAT", default_value = "yaml")]
+    pub format: Format,
 
     /// Overwrite existing output files
     #[arg(long)]
@@ -82,6 +88,19 @@ pub struct MediaRunArgs {
     /// Server base URL (overrides client.server_url)
     #[arg(long, value_name = "URL")]
     pub server_url: Option<String>,
+}
+
+#[derive(clap::ValueEnum, Clone, Copy, Debug, Default, PartialEq)]
+pub enum Format {
+    /// The YAML document on stdout (the default).
+    #[default]
+    Yaml,
+    /// One compact JSON document on stdout, or a pretty-printed file.
+    Json,
+    /// The human-readable `[start → end] S1: text` listing.
+    Text,
+    /// Both files, from one transcription. Requires --out-dir.
+    Both,
 }
 
 #[derive(Args, Debug)]

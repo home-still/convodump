@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Schema version 3: every turn carries `duration_s` and `confidence` (the mean of its word
+  confidences), and `text_repaired` beside the verbatim `text`. `transcript.repair` names the
+  model that wrote it and counts the turns it left unchanged.
+- Per-turn voice emotion and text sentiment from the new affect stage (`engine.affect`, on by
+  default; `engine.affect_bin`), with speaker-level duration-weighted averages.
+- A repair stage (`engine.repair`, off by default; `engine.repair_bin`,
+  `engine.repair_batch`) that rewrites ASR errors through a language model. `text` stays the
+  source of record; a turn the model declines has no `text_repaired`.
+- `--format yaml` renders the document as a flat, per-turn YAML view; it is now the default for
+  `convodump media run`, both on stdout and in `--out-dir`. `--format json|text` and
+  `--format both` (JSON and YAML from one transcription, needs `--out-dir`) accompany it.
+  `--output json|ndjson` keeps printing the compact JSON document.
+
 ## [0.2.0] - 2026-11-18
 
 ### Changed

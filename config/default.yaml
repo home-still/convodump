@@ -35,3 +35,21 @@ engine:
   offline_chunk_max_s: 390.0
   # Diarizer preset passed to `nemo-speech diarize`; empty = the engine's own default.
   diarization_preset: v3-offline
+  # Voice emotion and text sentiment per turn; false leaves those fields out of the document.
+  affect: true
+  # Program that runs the affect stage; it is handed the decoded wav and a JSON plan.
+  affect_bin: convodump-affect
+  # argv prefix for affect_bin, as `wrapper` is for nemo-speech; empty = none.
+  affect_wrapper: []
+  # Acoustic emotion classifier (Hugging Face repo id, run from local files).
+  emotion_model: ehcalabres/wav2vec2-lg-xlsr-en-speech-emotion-recognition
+  # Text sentiment classifier (GoEmotions-compatible, run from local files).
+  sentiment_model: SamLowe/roberta-base-go_emotions
+  # Repair ASR errors with a language model; the verbatim `text` is always kept.
+  repair: false
+  # Program that runs the repair stage; it is handed a JSON plan of the turns.
+  repair_bin: convodump-repair
+  # argv prefix for repair_bin, as `wrapper` is for nemo-speech; empty = none.
+  repair_wrapper: []
+  # Turns sent to the model per request; larger batches are faster but likelier to be dropped.
+  repair_batch: 25

@@ -56,6 +56,24 @@ pub struct EngineConfig {
     pub offline_chunk_max_s: f64,
     /// Diarizer preset passed to `nemo-speech`; empty = the engine's own default.
     pub diarization_preset: String,
+    /// Voice emotion and text sentiment per turn. `false` leaves the fields out of the document.
+    pub affect: bool,
+    /// Program that runs the affect stage; it is handed the decoded wav and a JSON plan.
+    pub affect_bin: String,
+    /// argv prefix for `affect_bin`, as `wrapper` is for the engine.
+    pub affect_wrapper: Vec<String>,
+    /// Acoustic emotion classifier (a Hugging Face repo id, local files only).
+    pub emotion_model: String,
+    /// Text sentiment classifier (GoEmotions-compatible, local files only).
+    pub sentiment_model: String,
+    /// Repair ASR errors with a language model; the verbatim `text` is always kept.
+    pub repair: bool,
+    /// Program that runs the repair stage; it is handed a JSON plan of the turns.
+    pub repair_bin: String,
+    /// argv prefix for `repair_bin`, as `wrapper` is for the engine.
+    pub repair_wrapper: Vec<String>,
+    /// Turns sent to the model per request; larger batches are faster but likelier to be dropped.
+    pub repair_batch: u32,
 }
 
 impl Default for ClientConfig {
@@ -93,6 +111,16 @@ impl Default for EngineConfig {
             // context 1) above it, which costs about 1.2 WER points on conversational audio.
             offline_chunk_max_s: 390.0,
             diarization_preset: "v3-offline".into(),
+            affect: true,
+            affect_bin: "convodump-affect".into(),
+            affect_wrapper: Vec::new(),
+            emotion_model: "ehcalabres/wav2vec2-lg-xlsr-en-speech-emotion-recognition".into(),
+            sentiment_model: "SamLowe/roberta-base-go_emotions".into(),
+            // Repair needs a reachable model endpoint, so it is opt-in per host.
+            repair: false,
+            repair_bin: "convodump-repair".into(),
+            repair_wrapper: Vec::new(),
+            repair_batch: 25,
         }
     }
 }

@@ -86,6 +86,8 @@ pub fn build_transcript_with_turns(e: EngineTranscript, turns: &[Turn]) -> Trans
                     segment_count: 0,
                     talk_time_s: 0.0,
                     first_start_s: w.start_s,
+                    emotion: None,
+                    sentiment: None,
                 });
                 speakers.len() - 1
             }
@@ -112,6 +114,8 @@ pub fn build_transcript_with_turns(e: EngineTranscript, turns: &[Turn]) -> Trans
         speakers,
         segments,
         words,
+        affect_skipped_segments: 0,
+        repair: None,
         unattributed_word_count,
     }
 }
@@ -164,6 +168,8 @@ fn segment_per_turn(
         let mut first_word: Option<u32> = None;
         let mut last_word: u32 = 0;
         let mut text = String::new();
+        let mut confidence_sum = 0.0f64;
+        let mut confidence_count = 0u32;
         while cursor < words.len() {
             let w = &words[cursor];
             let midpoint = (w.start_s + w.end_s) / 2.0;
@@ -181,20 +187,32 @@ fn segment_per_turn(
                 text.push(' ');
             }
             text.push_str(&w.text);
+            if let Some(c) = w.confidence {
+                confidence_sum += c;
+                confidence_count += 1;
+            }
             last_word = w.index;
             cursor += 1;
         }
         let last_word = first_word.map(|_| last_word);
+        let start_s = round_s(turn.start_s);
+        let end_s = round_s(turn.end_s);
         segments.push(Segment {
             index: segments.len() as u32,
             speaker: speaker_id(&turn.speaker),
-            start_s: round_s(turn.start_s),
-            end_s: round_s(turn.end_s),
-            start_tc: timecode(round_s(turn.start_s)),
-            end_tc: timecode(round_s(turn.end_s)),
+            start_s,
+            end_s,
+            start_tc: timecode(start_s),
+            end_tc: timecode(end_s),
+            duration_s: round_s(end_s - start_s),
+            confidence: (confidence_count > 0)
+                .then(|| mean_confidence(confidence_sum, confidence_count)),
             text,
+            text_repaired: None,
             first_word,
             last_word,
+            emotion: None,
+            sentiment: None,
         });
     }
     segments
@@ -203,6 +221,8 @@ fn segment_per_turn(
 /// Word-driven grouping: a new segment on a speaker change or a pause over the threshold.
 fn group_by_pause(words: &[Word]) -> Vec<Segment> {
     let mut segments: Vec<Segment> = Vec::new();
+    // Running confidence sum and count per open segment, so a closed segment's mean is exact.
+    let mut confidences: Vec<(f64, u32)> = Vec::new();
     for (i, w) in words.iter().enumerate() {
         let i = i as u32;
         let continues = segments.last().is_some_and(|s| {
@@ -214,12 +234,24 @@ fn group_by_pause(words: &[Word]) -> Vec<Segment> {
             let seg = segments
                 .last_mut()
                 .expect("continues implies a last segment");
+            let running = confidences.last_mut().expect("one per segment");
             seg.end_s = seg.end_s.max(w.end_s);
             seg.end_tc = timecode(seg.end_s);
+            seg.duration_s = round_s(seg.end_s - seg.start_s);
+            if let Some(c) = w.confidence {
+                running.0 += c;
+                running.1 += 1;
+                seg.confidence = Some(mean_confidence(running.0, running.1));
+            }
             seg.text.push(' ');
             seg.text.push_str(&w.text);
             seg.last_word = Some(i);
         } else {
+            let (sum, count) = match w.confidence {
+                Some(c) => (c, 1),
+                None => (0.0, 0),
+            };
+            confidences.push((sum, count));
             segments.push(Segment {
                 index: segments.len() as u32,
                 speaker: w.speaker.clone(),
@@ -227,11 +259,21 @@ fn group_by_pause(words: &[Word]) -> Vec<Segment> {
                 end_s: w.end_s,
                 start_tc: timecode(w.start_s),
                 end_tc: timecode(w.end_s),
+                duration_s: round_s(w.end_s - w.start_s),
+                confidence: (count > 0).then(|| mean_confidence(sum, count)),
                 text: w.text.clone(),
+                text_repaired: None,
                 first_word: Some(i),
                 last_word: Some(i),
+                emotion: None,
+                sentiment: None,
             });
         }
     }
     segments
+}
+
+/// Mean word confidence, rounded to 4 decimals so the document is not float noise.
+fn mean_confidence(sum: f64, count: u32) -> f64 {
+    ((sum / f64::from(count)) * 10_000.0).round() / 10_000.0
 }
