@@ -20,16 +20,22 @@ pub struct Run {
     pub speaker: String,
 }
 
-/// Consecutive turns of one speaker, with nobody else's between them and at most `gap_s` apart, are
-/// one run. `turns` are sorted by start.
+/// Turns of one speaker at most `gap_s` apart are one run, unless somebody else has begun meanwhile and
+/// speaks past the end of the first: a murmur inside a turn does not break it, an answer does. `turns`
+/// are sorted by start.
 pub fn join_turns(turns: &[Turn], gap_s: f64) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     for turn in turns {
-        match runs.last_mut() {
-            Some(run) if run.speaker == turn.speaker && turn.start_s - run.end_s <= gap_s => {
-                run.end_s = run.end_s.max(turn.end_s);
-            }
-            _ => runs.push(Run {
+        let own = runs
+            .iter()
+            .rposition(|run| run.speaker == turn.speaker)
+            .filter(|&at| {
+                let end_s = runs[at].end_s;
+                turn.start_s - end_s <= gap_s && runs[at..].iter().all(|run| run.end_s <= end_s)
+            });
+        match own {
+            Some(at) => runs[at].end_s = runs[at].end_s.max(turn.end_s),
+            None => runs.push(Run {
                 start_s: turn.start_s,
                 end_s: turn.end_s,
                 speaker: turn.speaker.clone(),
@@ -40,7 +46,7 @@ pub fn join_turns(turns: &[Turn], gap_s: f64) -> Vec<Run> {
 }
 
 /// Runs longer than `max_s` cut into pieces, each at the quietest moment near the limit, so that a cut
-/// does not land inside a word.
+/// does not land inside a word. The pieces take their place among the others by their start.
 pub fn cut_long(runs: Vec<Run>, max_s: f64, pcm: &mut Pcm) -> Result<Vec<Run>> {
     let mut out = Vec::with_capacity(runs.len());
     for mut run in runs {
@@ -57,6 +63,7 @@ pub fn cut_long(runs: Vec<Run>, max_s: f64, pcm: &mut Pcm) -> Result<Vec<Run>> {
         }
         out.push(run);
     }
+    out.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
     Ok(out)
 }
 

@@ -97,7 +97,7 @@ impl From<ConvodumpError> for ApiError {
                 "the second listener failed",
             )
             .cause(why)
-            .fix("check that engine.listener.url answers, then send the file again"),
+            .fix("check engine.listener (its url and its gate), then send the file again"),
             other @ (ConvodumpError::Config(_) | ConvodumpError::Io(_)) => Self::internal(other),
         }
     }

@@ -23,15 +23,21 @@ fn bare(word: &str) -> String {
         .collect()
 }
 
-/// The engine's own words, when nothing else listened.
-pub fn alone(words: &[EngineWord]) -> Vec<Heard> {
+/// The engine's own words, when nothing else listened, each with a time inside `[from_s, to_s]`: a turn
+/// is heard with a little of what stands around it.
+pub fn alone(words: &[EngineWord], from_s: f64, to_s: f64) -> Vec<Heard> {
+    let mut free_from = from_s;
     words
         .iter()
-        .map(|w| Heard {
-            text: w.word.clone(),
-            start_s: w.start,
-            end_s: w.end,
-            agreed: None,
+        .map(|w| {
+            let start_s = w.start.clamp(free_from, to_s.max(free_from));
+            free_from = w.end.clamp(start_s, to_s.max(start_s));
+            Heard {
+                text: w.word.clone(),
+                start_s,
+                end_s: free_from,
+                agreed: None,
+            }
         })
         .collect()
 }
@@ -188,6 +194,26 @@ mod tests {
             );
             before = word.end_s;
         }
+    }
+
+    #[test]
+    fn the_engines_own_words_stay_in_their_turn() {
+        let heard = alone(
+            &engine(&[("so", 0.9, 1.2), ("I", 1.1, 1.3), ("said", 1.9, 2.1)]),
+            1.0,
+            2.0,
+        );
+        assert_eq!(
+            heard
+                .iter()
+                .map(|w| (w.text.as_str(), w.start_s, w.end_s, w.agreed))
+                .collect::<Vec<_>>(),
+            vec![
+                ("so", 1.0, 1.2, None),
+                ("I", 1.2, 1.3, None),
+                ("said", 1.9, 2.0, None)
+            ]
+        );
     }
 
     #[test]

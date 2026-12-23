@@ -93,6 +93,27 @@ fn a_long_run_is_cut_where_it_is_quiet() {
 }
 
 #[test]
+fn the_pieces_of_a_long_run_stand_among_the_others_in_time() {
+    let (_dir, mut pcm) = written(&vec![0; at(60.0)]);
+    let run = |start_s: f64, end_s: f64, speaker: &str| Run {
+        start_s,
+        end_s,
+        speaker: speaker.into(),
+    };
+    let pieces = cut_long(
+        vec![run(0.0, 60.0, "a"), run(2.0, 3.0, "b")],
+        28.0,
+        &mut pcm,
+    )
+    .unwrap();
+    assert!(
+        pieces.windows(2).all(|p| p[0].start_s <= p[1].start_s),
+        "{pieces:?}"
+    );
+    assert_eq!(pieces[1], run(2.0, 3.0, "b"));
+}
+
+#[test]
 fn a_run_within_the_limit_is_left_alone() {
     let (_dir, mut pcm) = written(&vec![0; at(1.0)]);
     let short = Run {

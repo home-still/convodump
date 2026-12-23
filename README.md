@@ -105,18 +105,21 @@ unreachable, `4` partial success (some files failed).
 ```
 
 * Speaker ids (`S1`, `S2`, …) are anonymous labels; the tool never names anyone.
-* A segment is one speaker's turn: the diarizer's turns of one voice, joined across pauses of
-  `engine.turn_gap_s` while nobody else speaks, and cut at a quiet moment when longer than
-  `engine.turn_max_s`. Each segment is recognized on its own, so every word belongs to the voice it was
-  heard in and none falls between two turns.
+* A segment is one speaker's turn: the diarizer's turns of one voice, joined across pauses of up to
+  `engine.turn_gap_s` when nobody else has taken the floor meanwhile, and cut at a quiet moment when longer
+  than `engine.turn_max_s`. Each segment is recognized on its own, so no word falls between two turns.
+  Where two people speak at once both segments hold that sound, and a loud speaker's words can stand in the
+  other's segment too; `overlap_s` marks such segments.
 * A segment with an empty `text` is a voice without a word: a laugh, a sigh, a murmur.
 * `gap_s` is the silence between the other speaker's last words and this turn; a negative gap is an
   overlap. It is absent when the same speaker goes on. `overlap_s` is how long anybody else speaks
   during the turn.
 * `voice` compares a turn with that speaker's own usual voice in the same recording: `pitch_st` in
   semitones above or below their median pitch, `range_st` the spread of the pitch in the turn,
-  `level_db` louder or quieter than their median. It is measured where one person speaks alone, and is
-  absent for a turn with too little of that. It says how something was said, never what was felt.
+  `level_db` louder or quieter than their median. It is measured where one person speaks alone. A turn with
+  less than 0.3 s of voiced sound of its own has none, and so has every turn of a speaker with less than
+  10 s in all, or whose pitch wanders too far to be one voice (a quarter of it over half an octave from the
+  median: somebody far from the microphone, mostly). It says how something was said, never what was felt.
 * `talk_time_s` is the length of a speaker's turns.
 * A transcript with text but no word timings is an error, not a degraded result.
 * `text` is what was heard and is the source of record. `text_repaired` is the same words with ASR

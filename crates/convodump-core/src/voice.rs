@@ -165,7 +165,7 @@ impl PitchTracker {
             .zip(best_path(&frames))
             .filter(|(_, hz)| *hz > 0.0)
             .map(|(&at, pitch_hz)| {
-                let frame = &heard[at * KEPT_EVERY..(at + size) * KEPT_EVERY];
+                let frame = &heard[at * KEPT_EVERY..((at + size) * KEPT_EVERY).min(heard.len())];
                 let power = dot(frame, frame) / frame.len() as f32;
                 Voiced {
                     at_s: from_s + (at + size / 2) as f64 / f64::from(RATE_HZ),
@@ -297,19 +297,24 @@ fn tenth(value: f64) -> f64 {
 /// Measures every turn and each speaker's usual voice.
 pub fn measure(pcm: &mut Pcm, segments: &mut [Segment], speakers: &mut [Speaker]) -> Result<()> {
     let tracker = PitchTracker::default();
-    let spans: Vec<(f64, f64, String)> = segments
-        .iter()
-        .map(|s| (s.start_s, s.end_s, s.speaker.clone()))
-        .collect();
     let mut frames: Vec<Vec<Voiced>> = Vec::with_capacity(segments.len());
     for segment in segments.iter() {
         let samples = pcm.stretch(segment.start_s, segment.end_s)?;
         let mut voiced = tracker.track(&samples, segment.start_s);
         if segment.overlap_s > 0.0 {
-            voiced.retain(|f| {
-                !spans.iter().any(|(from, to, who)| {
-                    *who != segment.speaker && f.at_s >= *from && f.at_s <= *to
+            let others: Vec<(f64, f64)> = segments
+                .iter()
+                .filter(|s| {
+                    s.speaker != segment.speaker
+                        && s.start_s < segment.end_s
+                        && s.end_s > segment.start_s
                 })
+                .map(|s| (s.start_s, s.end_s))
+                .collect();
+            voiced.retain(|f| {
+                !others
+                    .iter()
+                    .any(|(from, to)| (*from..=*to).contains(&f.at_s))
             });
         }
         frames.push(voiced);
@@ -414,6 +419,15 @@ mod tests {
             .collect();
         let frames = tracker.track(&noise, 0.0);
         assert!(frames.len() < 10, "{} frames of noise voiced", frames.len());
+    }
+
+    #[test]
+    fn a_stretch_of_any_length_is_measured_to_its_end() {
+        let tracker = PitchTracker::default();
+        let long = tone(|_| 150.0, 0.2, 0.3);
+        for samples in 640..=970 {
+            tracker.track(&long[..samples], 0.0);
+        }
     }
 
     #[test]

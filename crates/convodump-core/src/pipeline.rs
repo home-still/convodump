@@ -126,7 +126,11 @@ pub async fn run_job(
     }
     let t = Instant::now();
     let heard: Vec<Vec<Heard>> = if cfg.listener.url.is_empty() {
-        engine_heard.iter().map(|e| alone(&e.words)).collect()
+        engine_heard
+            .iter()
+            .zip(&runs)
+            .map(|(engine, run)| alone(&engine.words, run.start_s, run.end_s))
+            .collect()
     } else {
         listen(cfg, &runs, &mut pcm)
             .await?

@@ -41,6 +41,8 @@ pub struct ServerConfig {
     pub work_dir: String,
 }
 
+const TURN_MAX_AT_LEAST_S: f64 = 1.0;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields, default)]
 pub struct EngineConfig {
@@ -194,7 +196,29 @@ pub fn load_from(file: &Path, overrides: CliOverrides) -> Result<ConvodumpConfig
     if let Some(bind) = overrides.bind {
         cfg.server.bind = bind;
     }
+    cfg.engine.check()?;
     Ok(cfg)
+}
+
+impl EngineConfig {
+    fn check(&self) -> Result<()> {
+        let refuse = |why: String| Err(ConvodumpError::Config(why));
+        if self.turn_max_s.is_nan() || self.turn_max_s < TURN_MAX_AT_LEAST_S {
+            return refuse(format!(
+                "engine.turn_max_s is {}, and a turn cannot be cut shorter than {TURN_MAX_AT_LEAST_S} s",
+                self.turn_max_s
+            ));
+        }
+        for (key, value) in [
+            ("turn_gap_s", self.turn_gap_s),
+            ("turn_pad_s", self.turn_pad_s),
+        ] {
+            if value.is_nan() || value < 0.0 {
+                return refuse(format!("engine.{key} is {value}, not a number of seconds"));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl ServerConfig {

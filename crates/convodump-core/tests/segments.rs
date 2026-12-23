@@ -54,6 +54,25 @@ fn turns_of_one_voice_join_across_a_short_pause_and_not_across_the_other() {
 }
 
 #[test]
+fn a_murmur_inside_a_turn_does_not_break_it_and_an_answer_does() {
+    let murmur = [
+        turn(0.0, 10.0, "a"),
+        turn(2.0, 3.0, "b"),
+        turn(10.2, 15.0, "a"),
+    ];
+    assert_eq!(
+        join_turns(&murmur, GAP_S),
+        vec![run(0.0, 15.0, "a"), run(2.0, 3.0, "b")]
+    );
+    let answer = [
+        turn(0.0, 10.0, "a"),
+        turn(9.8, 10.1, "b"),
+        turn(10.2, 15.0, "a"),
+    ];
+    assert_eq!(join_turns(&answer, GAP_S).len(), 3);
+}
+
+#[test]
 fn every_word_of_a_run_is_its_speakers_and_none_is_lost() {
     // The second speaker begins while the first still speaks: the words stay where they were heard.
     let runs = [

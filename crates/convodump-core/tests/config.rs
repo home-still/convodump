@@ -67,3 +67,25 @@ fn default_yaml_matches_compiled_defaults() {
         .unwrap();
     assert_eq!(parsed, ConvodumpConfig::default());
 }
+
+/// A limit of nothing would be cut for ever.
+#[test]
+fn turn_lengths_that_cannot_be_are_refused() {
+    for (key, value) in [
+        ("turn_max_s", "0"),
+        ("turn_max_s", "-3"),
+        ("turn_max_s", ".nan"),
+        ("turn_gap_s", "-0.1"),
+        ("turn_pad_s", ".nan"),
+    ] {
+        Jail::expect_with(|jail| {
+            jail.create_file("config.yaml", &format!("engine:\n  {key}: {value}\n"))?;
+            let file = jail.directory().join("config.yaml");
+            let refused = load_from(&file, CliOverrides::default())
+                .unwrap_err()
+                .to_string();
+            assert!(refused.contains(key), "{refused}");
+            Ok(())
+        });
+    }
+}

@@ -73,6 +73,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          # A pull request's own head: GitHub's trial merge carries the account's address, which is not in
+          # the repository and never will be, since main takes only fast-forwards.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Install gitleaks 8.30.1 (checksum pinned)
         env:
           GITLEAKS_VERSION: "8.30.1"

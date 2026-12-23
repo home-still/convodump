@@ -321,6 +321,20 @@ async fn a_second_listener_gives_the_words_and_the_confidence() {
     assert_eq!(passed.lines().count(), 3);
 }
 
+#[tokio::test]
+async fn a_listener_nobody_answers_for_is_named_with_its_reason() {
+    let work = tempfile::tempdir().unwrap();
+    let stubs = tempfile::tempdir().unwrap();
+    let mut cfg = stub_engine(stubs.path(), FFPROBE_FIXTURE, 0);
+    cfg.engine.listener.url = "http://127.0.0.1:9/hear".into();
+    let url = spawn(cfg, work.path()).await;
+    let resp = send(&url).await;
+    assert_eq!(resp.status(), 502);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    let told = body["error"]["cause"].as_str().unwrap();
+    assert!(told.contains("refused"), "{told}");
+}
+
 /// There is one way through a job: a listener that fails is not replaced by the engine's own words.
 #[tokio::test]
 async fn a_listener_that_fails_fails_the_job() {

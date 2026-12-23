@@ -24,8 +24,8 @@ const AMBIGUOUS_BOOLEANS: [&str; 12] = [
     "y", "yes", "n", "no", "on", "off", "true", "false", "~", "", "null", "nil",
 ];
 
-/// Characters that make a scalar need quoting wherever they appear. A single quote does not: a
-/// plain scalar may contain one, and it would need doubling in the quoted style.
+/// Characters that make a scalar need quoting wherever they appear. A single quote does so only at the
+/// start, where it would open a quoted scalar.
 const RESERVED: [char; 10] = [':', '#', '\n', '\r', '\t', '"', '\\', '[', ']', '{'];
 
 fn is_null_word(value: &str) -> bool {
@@ -48,7 +48,9 @@ fn scalar(value: &str) -> String {
         && value.trim() == value
         && !value.chars().any(|c| c.is_control())
         && !value.chars().any(|c| RESERVED.contains(&c))
-        && !value.starts_with(['-', '?', ',', '&', '*', '!', '|', '>', '%', '@', '`'])
+        && !value.starts_with([
+            '-', '?', ',', '&', '*', '!', '|', '>', '%', '@', '`', '\'', '}',
+        ])
         && !AMBIGUOUS_BOOLEANS
             .iter()
             .any(|w| value.eq_ignore_ascii_case(w))
@@ -481,6 +483,13 @@ mod tests {
         assert_eq!(scalar("a: b"), "'a: b'");
         assert_eq!(scalar("two words"), "two words");
         assert_eq!(scalar("line\nbreak"), "\"line\\nbreak\"");
+    }
+
+    #[test]
+    fn a_text_that_opens_with_an_apostrophe_is_quoted() {
+        assert_eq!(scalar("'Cause we went"), "'''Cause we went'");
+        assert_eq!(scalar("we didn't"), "we didn't");
+        assert_eq!(scalar("} odd"), "'} odd'");
     }
 
     #[test]

@@ -32,6 +32,17 @@ fn failed(why: impl std::fmt::Display) -> ConvodumpError {
     ConvodumpError::Listener(why.to_string())
 }
 
+/// reqwest's own words end at "error sending request"; the reason stands behind it.
+fn unreached(error: reqwest::Error) -> ConvodumpError {
+    let mut why = error.to_string();
+    let mut behind = std::error::Error::source(&error);
+    while let Some(cause) = behind {
+        why = format!("{why}: {cause}");
+        behind = cause.source();
+    }
+    failed(why)
+}
+
 /// Runs the gate program, which returns when the listener may be used: a listener that also serves
 /// something live is asked only while that is quiet.
 async fn wait_at_the_gate(gate: &[String]) -> Result<()> {
@@ -67,9 +78,9 @@ async fn ask(http: &reqwest::Client, cfg: &ListenerConfig, wav: &[u8]) -> Result
         .json(&body)
         .send()
         .await
-        .map_err(failed)?;
+        .map_err(unreached)?;
     let status = response.status();
-    let text = response.text().await.map_err(failed)?;
+    let text = response.text().await.map_err(unreached)?;
     if !status.is_success() {
         let shown: String = text.chars().take(ERROR_BODY_CHARS).collect();
         return Err(failed(format!("HTTP {status}: {shown}")));
