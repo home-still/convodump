@@ -91,6 +91,13 @@ impl From<ConvodumpError> for ApiError {
                 "the transcription engine produced invalid output",
             )
             .cause(msg),
+            ConvodumpError::Listener(why) => Self::new(
+                StatusCode::BAD_GATEWAY,
+                "listener_failed",
+                "the second listener failed",
+            )
+            .cause(why)
+            .fix("check that engine.listener.url answers, then send the file again"),
             other @ (ConvodumpError::Config(_) | ConvodumpError::Io(_)) => Self::internal(other),
         }
     }
@@ -156,7 +163,7 @@ pub async fn health(State(state): State<AppState>) -> Json<Value> {
             "asr_model": state.engine.asr_model,
             "diarization_model": state.engine.diarization_model,
             "diarization_preset": state.engine.diarization_preset,
-            "recognition_mode": state.engine.recognition_mode,
+            "listener_model": state.engine.listener_model,
             "language": state.engine.language_requested,
         },
         "busy": state.busy(),
@@ -278,7 +285,9 @@ pub async fn post_media(
             tracing::info!(
                 job = %job_id, size_bytes, duration_s = doc.transcript.duration_s,
                 probe_ms = doc.timing.probe_ms, decode_ms = doc.timing.decode_ms,
-                engine_ms = doc.timing.engine_ms, total_ms = doc.timing.total_ms,
+                diarize_ms = doc.timing.diarize_ms, engine_ms = doc.timing.engine_ms,
+                listen_ms = doc.timing.listen_ms, voice_ms = doc.timing.voice_ms,
+                total_ms = doc.timing.total_ms,
                 outcome = "ok", "job finished"
             );
             Ok(Json(doc))

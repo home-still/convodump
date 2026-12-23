@@ -163,17 +163,20 @@ mod tests {
     fn seg(index: u32, text: &str) -> Segment {
         Segment {
             index,
-            speaker: Some("S1".into()),
+            speaker: "S1".into(),
             start_s: 0.0,
             end_s: 1.0,
             start_tc: String::new(),
             end_tc: String::new(),
             duration_s: 1.0,
+            gap_s: None,
+            overlap_s: 0.0,
             confidence: None,
             text: text.into(),
             text_repaired: None,
             first_word: Some(0),
             last_word: Some(0),
+            voice: None,
             emotion: None,
             sentiment: None,
         }

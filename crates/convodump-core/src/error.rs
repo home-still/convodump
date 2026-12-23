@@ -17,6 +17,8 @@ pub enum ConvodumpError {
     Engine { stderr_tail: String },
     #[error("nemo-speech produced invalid output: {0}")]
     EngineOutput(String),
+    #[error("the second listener failed: {0}")]
+    Listener(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

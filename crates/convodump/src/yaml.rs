@@ -140,11 +140,9 @@ pub fn render_yaml(doc: &ConvoDump) -> String {
         "  diarization_preset: {}",
         scalar(&doc.engine.diarization_preset)
     );
-    let _ = writeln!(
-        out,
-        "  recognition_mode: {}",
-        scalar(&doc.engine.recognition_mode)
-    );
+    if let Some(model) = &doc.engine.listener_model {
+        let _ = writeln!(out, "  listener_model: {}", scalar(model));
+    }
     let _ = writeln!(
         out,
         "  language_requested: {}",
@@ -170,6 +168,9 @@ pub fn render_yaml(doc: &ConvoDump) -> String {
         let _ = writeln!(out, "  - id: {}", scalar(&s.id));
         let _ = writeln!(out, "    word_count: {}", s.word_count);
         let _ = writeln!(out, "    talk_time_s: {}", float(s.talk_time_s));
+        if let Some(voice) = &s.voice {
+            let _ = writeln!(out, "    usual_pitch_hz: {}", float(voice.pitch_hz));
+        }
         // The label only: every score of the summarised distribution is in the JSON.
         if let Some(emotion) = &s.emotion {
             let _ = writeln!(out, "    emotion_top: {}", scalar(&emotion.top));
@@ -179,33 +180,42 @@ pub fn render_yaml(doc: &ConvoDump) -> String {
         }
     }
 
-    let rendered_turns = t.segments.iter().any(|s| !s.text.is_empty());
-    let _ = if rendered_turns {
-        writeln!(out, "turns:")
-    } else {
+    let _ = if t.segments.is_empty() {
         writeln!(out, "turns: []")
+    } else {
+        writeln!(out, "turns:")
     };
     for (i, s) in t.segments.iter().enumerate() {
-        // A turn whose speech was not recognized is in the document but has nothing to read.
-        if s.text.is_empty() {
-            continue;
-        }
         let _ = writeln!(out, "  - index: {}", s.index);
-        if let Some(speaker) = s.speaker.as_deref() {
-            let _ = writeln!(out, "    speaker: {}", scalar(speaker));
-        }
+        let _ = writeln!(out, "    speaker: {}", scalar(&s.speaker));
         let _ = writeln!(out, "    start_tc: {}", scalar(&s.start_tc));
         let _ = writeln!(out, "    end_tc: {}", scalar(&s.end_tc));
         let _ = writeln!(out, "    start_s: {}", float(s.start_s));
         let _ = writeln!(out, "    end_s: {}", float(s.end_s));
         // Copied, never recomputed: the renderer cannot disagree with the document.
         let _ = writeln!(out, "    duration_s: {}", float(s.duration_s));
+        if let Some(gap_s) = s.gap_s {
+            let _ = writeln!(out, "    gap_s: {}", float(gap_s));
+        }
+        if s.overlap_s > 0.0 {
+            let _ = writeln!(out, "    overlap_s: {}", float(s.overlap_s));
+        }
+        // Empty for a turn in which a voice was heard and no word: a laugh, a sigh, a murmur.
         let _ = writeln!(out, "    text: {}", scalar(&s.text));
         if let Some(repaired) = s.text_repaired.as_deref() {
             let _ = writeln!(out, "    text_repaired: {}", scalar(repaired));
         }
         if let Some(confidence) = s.confidence {
             let _ = writeln!(out, "    confidence: {}", float(confidence));
+        }
+        if let Some(voice) = &s.voice {
+            let _ = writeln!(
+                out,
+                "    voice: {{pitch_st: {}, range_st: {}, level_db: {}}}",
+                float(voice.pitch_st),
+                float(voice.range_st),
+                float(voice.level_db)
+            );
         }
         if let Some(emotion) = turn_emotion(doc, i) {
             let _ = writeln!(out, "    emotion: {}", scalar(&emotion));
@@ -222,23 +232,26 @@ mod tests {
     use super::*;
     use convodump_core::models::{
         AffectModels, Distribution, EngineInfo, Media, RepairModels, Segment, Source, Speaker,
-        Timing, Transcript,
+        Timing, Transcript, TurnVoice,
     };
 
     fn segment(index: u32, start_s: f64, end_s: f64, text: &str) -> Segment {
         Segment {
             index,
-            speaker: Some("S1".into()),
+            speaker: "S1".into(),
             start_s,
             end_s,
             start_tc: convodump_core::timecode::timecode(start_s),
             end_tc: convodump_core::timecode::timecode(end_s),
             duration_s: convodump_core::timecode::round_s(end_s - start_s),
+            gap_s: None,
+            overlap_s: 0.0,
             confidence: Some(0.94),
             text: text.into(),
             text_repaired: Some(format!("{text}.")),
             first_word: Some(0),
             last_word: Some(0),
+            voice: None,
             emotion: Some(Labeled {
                 label: "sad".into(),
                 score: 0.6,
@@ -262,8 +275,8 @@ mod tests {
 
     fn document(segments: Vec<Segment>, affect: bool, repair: bool) -> ConvoDump {
         ConvoDump {
-            schema_version: 3,
-            convodump_version: "0.2.0".into(),
+            schema_version: 4,
+            convodump_version: "0.3.0".into(),
             source: Source {
                 file_name: "vm.m4a".into(),
                 size_bytes: 55_762_149,
@@ -286,7 +299,7 @@ mod tests {
                 asr_model: "asr".into(),
                 diarization_model: "diar".into(),
                 diarization_preset: "v3-offline".into(),
-                recognition_mode: "offline-chunked".into(),
+                listener_model: None,
                 language_requested: "en".into(),
                 affect: affect.then(|| AffectModels {
                     emotion_model: Some("w2v".into()),
@@ -297,13 +310,13 @@ mod tests {
                 text: String::new(),
                 languages: vec!["en".into()],
                 duration_s: 2527.607,
-                confidence: None,
                 speakers: vec![Speaker {
                     id: "S1".into(),
                     word_count: 1155,
                     segment_count: 2,
                     talk_time_s: 615.4,
                     first_start_s: 64.401,
+                    voice: None,
                     emotion: affect.then(|| Distribution {
                         top: "calm".into(),
                         scores: Default::default(),
@@ -317,7 +330,6 @@ mod tests {
                 }],
                 segments,
                 words: vec![],
-                unattributed_word_count: 0,
                 affect_skipped_segments: 0,
                 repair: repair.then(|| RepairModels {
                     model: "hermes-4-14b".into(),
@@ -329,6 +341,8 @@ mod tests {
                 decode_ms: 0,
                 diarize_ms: 0,
                 engine_ms: 0,
+                listen_ms: 0,
+                voice_ms: 0,
                 total_ms: 0,
             },
         }
@@ -346,7 +360,7 @@ mod tests {
         );
         assert_eq!(
             render_yaml(&doc),
-            "schema_version: 3\n\
+            "schema_version: 4\n\
              source:\n\
              \x20 file_name: vm.m4a\n\
              \x20 size_bytes: 55762149\n\
@@ -359,7 +373,6 @@ mod tests {
              \x20 asr_model: asr\n\
              \x20 diarization_model: diar\n\
              \x20 diarization_preset: v3-offline\n\
-             \x20 recognition_mode: offline-chunked\n\
              \x20 language_requested: en\n\
              \x20 emotion_model: w2v\n\
              \x20 sentiment_model: goemo\n\
@@ -415,8 +428,9 @@ mod tests {
         assert!(yaml.contains("text: hello there"), "{yaml}");
     }
 
+    /// A laugh or a sigh in answer is part of how two people talk, so the turn is shown without words.
     #[test]
-    fn a_wordless_turn_is_not_rendered() {
+    fn a_wordless_turn_is_shown_with_an_empty_text() {
         let mut silent = segment(1, 2.0, 3.0, "");
         silent.text_repaired = None;
         let yaml = render_yaml(&document(
@@ -424,7 +438,29 @@ mod tests {
             false,
             false,
         ));
-        assert_eq!(yaml.matches("  - index:").count(), 1, "{yaml}");
+        assert_eq!(yaml.matches("  - index:").count(), 2, "{yaml}");
+        assert!(yaml.contains("    text: ''\n"), "{yaml}");
+    }
+
+    #[test]
+    fn a_turns_timing_and_voice_are_shown_when_they_were_measured() {
+        let mut turn = segment(0, 0.0, 1.0, "hi");
+        turn.gap_s = Some(-0.2);
+        turn.overlap_s = 0.2;
+        turn.voice = Some(TurnVoice {
+            pitch_st: 3.1,
+            range_st: 6.0,
+            level_db: -2.0,
+        });
+        let yaml = render_yaml(&document(vec![turn], false, false));
+        assert!(
+            yaml.contains("    gap_s: -0.2\n    overlap_s: 0.2\n    text: hi\n"),
+            "{yaml}"
+        );
+        assert!(
+            yaml.contains("    voice: {pitch_st: 3.1, range_st: 6.0, level_db: -2.0}\n"),
+            "{yaml}"
+        );
     }
 
     /// PyYAML (a YAML 1.1 reader) turns an unquoted `yes`/`no`/`on`/`off` into a boolean; a turn

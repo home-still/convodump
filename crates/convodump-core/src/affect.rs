@@ -158,14 +158,14 @@ pub async fn run_affect(
         if turn.emotion.is_none() {
             skipped += 1;
         }
-        if let (Some(id), Some(dist)) = (segment.speaker.clone(), turn.emotion.clone()) {
-            full.entry(id)
+        if let Some(dist) = turn.emotion.clone() {
+            full.entry(segment.speaker.clone())
                 .or_default()
                 .push((segment.end_s - segment.start_s, dist));
         }
-        if let (Some(id), Some(items)) = (segment.speaker.clone(), turn.sentiment.clone()) {
+        if let Some(items) = turn.sentiment.clone() {
             sentiments
-                .entry(id)
+                .entry(segment.speaker.clone())
                 .or_default()
                 .push((segment.end_s - segment.start_s, items));
         }
@@ -252,17 +252,20 @@ mod tests {
     fn seg(index: u32, speaker: &str, start: f64, end: f64) -> Segment {
         Segment {
             index,
-            speaker: Some(speaker.into()),
+            speaker: speaker.into(),
             start_s: start,
             end_s: end,
             start_tc: String::new(),
             end_tc: String::new(),
             duration_s: end - start,
+            gap_s: None,
+            overlap_s: 0.0,
             confidence: None,
             text: String::new(),
             text_repaired: None,
             first_word: None,
             last_word: None,
+            voice: None,
             emotion: None,
             sentiment: None,
         }
@@ -292,6 +295,7 @@ mod tests {
             segment_count: 2,
             talk_time_s: 4.0,
             first_start_s: 0.0,
+            voice: None,
             emotion: None,
             sentiment: None,
         }];
@@ -337,6 +341,7 @@ mod tests {
             segment_count: 1,
             talk_time_s: 1.0,
             first_start_s: 0.0,
+            voice: None,
             emotion: None,
             sentiment: None,
         }];

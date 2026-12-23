@@ -274,7 +274,7 @@ dependencies = [
 
 [[package]]
 name = "convodump"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -297,10 +297,12 @@ dependencies = [
 
 [[package]]
 name = "convodump-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "base64 0.22.1",
  "dirs",
  "figment",
+ "reqwest",
  "serde",
  "serde_json",
  "tempfile",

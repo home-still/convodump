@@ -23,16 +23,32 @@ engine:
   ffmpeg_bin: ffmpeg
   # ffprobe binary used for media metadata.
   ffprobe_bin: ffprobe
-  # ASR model.
-  asr_model: nvidia/nemotron-3.5-asr-streaming-0.6b
+  # ASR model. Its word times are what the document's words carry.
+  asr_model: nvidia/parakeet-tdt-0.6b-v3
   # Speaker diarization model.
   diarization_model: nvidia/Nemotron-3-Diarization
   # Language code, or "auto".
   language: auto
   # argv prefix placed before nemo_speech_bin (e.g. a GPU scheduler command); empty = none.
   wrapper: []
-  # Transcribe in offline (full-attention) chunks of at most this many seconds; 0 = one pass.
-  offline_chunk_max_s: 390.0
+  # Turns recognized at once behind one load of the model.
+  asr_concurrency: 8
+  # Turns of one speaker this close together, with nobody else's between them, are one turn.
+  turn_gap_s: 0.6
+  # A longer turn is cut at a quiet moment near this length.
+  turn_max_s: 28.0
+  # Audio kept on either side of a turn when it is recognized.
+  turn_pad_s: 0.1
+  # A second recognizer, asked for every turn. Its words become the text and a word both heard is
+  # marked, which is the document's confidence. Empty url = the engine listens alone.
+  listener:
+    # Endpoint taking {"model", "input_audio": {"data": <base64 wav>, "format": "wav"}} -> {"text"}.
+    url: ""
+    model: ""
+    # Program run before each request; it returns when the listener may be used (e.g. waits until a
+    # live conversation on the same recognizer is over). Empty = never wait.
+    gate: []
+    timeout_secs: 60
   # Diarizer preset passed to `nemo-speech diarize`; empty = the engine's own default.
   diarization_preset: v3-offline
   # Voice emotion and text sentiment per turn; false leaves those fields out of the document.

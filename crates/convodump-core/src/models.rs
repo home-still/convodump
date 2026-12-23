@@ -1,10 +1,10 @@
-//! The ConvoDump output document (schema version 3).
+//! The ConvoDump output document (schema version 4).
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 pub const ENGINE_NAME: &str = "nemo-speech";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -47,8 +47,9 @@ pub struct EngineInfo {
     pub diarization_model: String,
     /// Preset the diarizer ran with; empty when the engine's own default applied.
     pub diarization_preset: String,
-    /// `offline-chunked`, `offline` or `streaming`.
-    pub recognition_mode: String,
+    /// The second recognizer, whose words are the text; absent when the engine listened alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listener_model: Option<String>,
     pub language_requested: String,
     /// Voice-emotion and text-sentiment models, present only when that stage ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,11 +78,10 @@ pub struct Transcript {
     pub text: String,
     pub languages: Vec<String>,
     pub duration_s: f64,
-    pub confidence: Option<f64>,
     pub speakers: Vec<Speaker>,
     pub segments: Vec<Segment>,
+    /// In the order of their segments, so `first_word..=last_word` of a segment is all it holds.
     pub words: Vec<Word>,
-    pub unattributed_word_count: u32,
     /// Turns too short for the emotion classifier. Zero when the affect stage did not run.
     #[serde(default)]
     pub affect_skipped_segments: u32,
@@ -96,8 +96,12 @@ pub struct Speaker {
     pub id: String,
     pub word_count: u32,
     pub segment_count: u32,
+    /// How long this voice spoke: the length of its turns, not of its recognized words.
     pub talk_time_s: f64,
     pub first_start_s: f64,
+    /// This speaker's usual voice in this recording, against which each turn's is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<UsualVoice>,
     /// Duration-weighted mean over this speaker's scored turns; absent when the affect stage did not
     /// run. The scores sum to 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,7 +115,7 @@ pub struct Speaker {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Segment {
     pub index: u32,
-    pub speaker: Option<String>,
+    pub speaker: String,
     pub start_s: f64,
     pub end_s: f64,
     pub start_tc: String,
@@ -119,8 +123,15 @@ pub struct Segment {
     /// `end_s - start_s`, rounded to the millisecond like the other times, so it agrees exactly with
     /// what a reader computes from the two fields.
     pub duration_s: f64,
-    /// Mean of the turn's word confidences; `None` when the turn carries no recognized word or the
-    /// engine reported none.
+    /// Silence since the other speaker stopped, negative when this turn began before that; `None` when
+    /// the same speaker goes on. A turn that begins and ends inside the other's has a gap shorter than
+    /// minus its own length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap_s: Option<f64>,
+    /// Seconds of the turn during which somebody else speaks too.
+    pub overlap_s: f64,
+    /// The share of the turn's words that both recognizers heard; `None` without a second listener or
+    /// without words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confidence: Option<f64>,
     pub text: String,
@@ -131,6 +142,10 @@ pub struct Segment {
     /// `None` when the turn carries no recognized word; the turn still marks the speech timeline.
     pub first_word: Option<u32>,
     pub last_word: Option<u32>,
+    /// How the turn was said, against this speaker's own usual voice; `None` when too little of it is
+    /// voiced or nobody else is silent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<TurnVoice>,
     /// Voice emotion for this turn; `None` when the affect stage did not run, the turn was too
     /// short for the classifier (see [`MIN_AFFECT_SECONDS`]), or the turn carries no recognized
     /// word — a silent turn has a voice but no utterance, and scoring it would label the silence.
@@ -139,6 +154,26 @@ pub struct Segment {
     /// Text sentiment for this turn's words, top labels first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sentiment: Option<Vec<Labeled>>,
+}
+
+/// A speaker's usual voice in one recording.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UsualVoice {
+    /// Median fundamental frequency over all of the speaker's voiced speech that nobody spoke over.
+    pub pitch_hz: f64,
+    /// The seconds of voiced speech it was measured on.
+    pub voiced_s: f64,
+}
+
+/// How one turn was said, against the same speaker's [`UsualVoice`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TurnVoice {
+    /// The turn's median pitch, in semitones above (or, negative, below) the speaker's usual.
+    pub pitch_st: f64,
+    /// The 10th to the 90th percentile of the turn's pitch, in semitones: how much the voice moves.
+    pub range_st: f64,
+    /// The level of the voiced speech, in decibels above (or below) the speaker's usual.
+    pub level_db: f64,
 }
 
 /// One label with its probability.
@@ -166,8 +201,10 @@ pub struct Word {
     pub text: String,
     pub start_s: f64,
     pub end_s: f64,
-    pub confidence: Option<f64>,
-    pub speaker: Option<String>,
+    /// Whether both recognizers heard this word; `None` when there was only one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agreed: Option<bool>,
+    pub speaker: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -176,7 +213,10 @@ pub struct Timing {
     pub decode_ms: u64,
     /// Separate diarization pass.
     pub diarize_ms: u64,
-    /// Recognition (all chunks).
+    /// Recognition by the engine, all turns.
     pub engine_ms: u64,
+    /// Recognition by the second listener, waiting at its gate included.
+    pub listen_ms: u64,
+    pub voice_ms: u64,
     pub total_ms: u64,
 }

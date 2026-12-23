@@ -52,8 +52,15 @@ pub struct EngineConfig {
     pub language: String,
     /// argv prefix placed before `nemo_speech_bin` (e.g. a GPU scheduler).
     pub wrapper: Vec<String>,
-    /// Transcribe in offline (full-attention) chunks of at most this many seconds; 0 = one pass.
-    pub offline_chunk_max_s: f64,
+    /// Turns recognized at once behind one load of the model.
+    pub asr_concurrency: u32,
+    /// Turns of one speaker this close together, with nobody else's between them, are one turn.
+    pub turn_gap_s: f64,
+    /// A longer turn is cut at a quiet moment, so that a recognizer's limit never drops speech.
+    pub turn_max_s: f64,
+    /// Audio kept on either side of a turn when it is recognized.
+    pub turn_pad_s: f64,
+    pub listener: ListenerConfig,
     /// Diarizer preset passed to `nemo-speech`; empty = the engine's own default.
     pub diarization_preset: String,
     /// Voice emotion and text sentiment per turn. `false` leaves the fields out of the document.
@@ -74,6 +81,28 @@ pub struct EngineConfig {
     pub repair_wrapper: Vec<String>,
     /// Turns sent to the model per request; larger batches are faster but likelier to be dropped.
     pub repair_batch: u32,
+}
+
+/// A second recognizer behind an HTTP endpoint. With an empty `url` the engine listens alone.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields, default)]
+pub struct ListenerConfig {
+    pub url: String,
+    pub model: String,
+    /// A program run before each request, which returns when the listener may be used.
+    pub gate: Vec<String>,
+    pub timeout_secs: u64,
+}
+
+impl Default for ListenerConfig {
+    fn default() -> Self {
+        Self {
+            url: String::new(),
+            model: String::new(),
+            gate: Vec::new(),
+            timeout_secs: 60,
+        }
+    }
 }
 
 impl Default for ClientConfig {
@@ -103,13 +132,16 @@ impl Default for EngineConfig {
             nemo_speech_bin: "nemo-speech".into(),
             ffmpeg_bin: "ffmpeg".into(),
             ffprobe_bin: "ffprobe".into(),
-            asr_model: "nvidia/nemotron-3.5-asr-streaming-0.6b".into(),
+            asr_model: "nvidia/parakeet-tdt-0.6b-v3".into(),
             diarization_model: "nvidia/Nemotron-3-Diarization".into(),
             language: "auto".into(),
             wrapper: Vec::new(),
-            // Measured: the engine runs full-attention up to 390 s and cache-aware streaming (right
-            // context 1) above it, which costs about 1.2 WER points on conversational audio.
-            offline_chunk_max_s: 390.0,
+            asr_concurrency: 8,
+            turn_gap_s: 0.6,
+            // Under the 30 s that most recognizers take at once, pads included.
+            turn_max_s: 28.0,
+            turn_pad_s: 0.1,
+            listener: ListenerConfig::default(),
             diarization_preset: "v3-offline".into(),
             affect: true,
             affect_bin: "convodump-affect".into(),
