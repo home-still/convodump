@@ -8,41 +8,40 @@
 - Every speaker's turn is now recognized on its own instead of the whole recording in long chunks. The
   recognizer stamped words up to half a second late, so the last words of a turn fell into the pause
   after it or onto the next speaker: over 79 recordings (196,034 words) 4.2 % of all words belonged to no
-  turn and 15 % of turns had no words. On
-  ten hand-transcribed home conversations the words that are wrong, missing or on the wrong speaker fell
-  from 29.8 % to 20.8 % (README, "How good it is").
+  turn and 15 % of turns had no words. On ten hand-transcribed home conversations the words that are
+  wrong, missing or on the wrong speaker fell from 29.8 % to 20.8 % (README, "How good it is").
 - The default recognizer is `parakeet-tdt-0.6b-v3`, whose word times are right to within a few hundredths
   of a second. Pull it once: `nemo-speech pull nvidia/parakeet-tdt-0.6b-v3`.
-- Schema version 4. `talk_time_s` is the length of a speaker's turns; it was the sum of their words'
-  lengths. `confidence` is the share of a turn's words two recognizers both heard, and is absent with
-  one; the engine's own was 1.0 for every word. Every segment and word has a speaker.
-- A turn without words (a laugh, a sigh) is shown in the YAML view with an empty text.
+- Schema version 4. Every segment and word has a speaker. `talk_time_s` is the length of a speaker's
+  turns; it was the sum of their words' lengths. A segment without words (a laugh, a sigh) is shown in the
+  YAML view with an empty text.
+- `--format yaml` renders the document as a flat, per-turn YAML view and is the default for
+  `convodump media run`, on stdout and in `--out-dir`. `--format json|text` and `--format both` (JSON and
+  YAML from one transcription, needs `--out-dir`) accompany it. `--output json|ndjson` keeps printing the
+  compact JSON document.
 
 ### Added
 - `engine.listener`: a second recognizer asked for every turn over HTTP, with an optional gate program
-  that holds a request back while the recognizer serves something live.
-- `gap_s` and `overlap_s` on every turn: how it met the other speaker's last one.
+  that holds a request back while the recognizer serves something live. Its words are the text.
+- `confidence` on every turn: the share of its words both recognizers heard; absent with one. The engine's
+  own confidence was 1.0 for every word and is gone from the document.
+- `gap_s` and `overlap_s` on every turn: how it met the other speaker's last one; and `duration_s`.
 - `voice` on every turn and speaker: pitch and level against that speaker's own usual, by Boersma's
   autocorrelation method.
 - `engine.turn_gap_s`, `turn_max_s`, `turn_pad_s` and `asr_concurrency`.
+- Voice emotion and text sentiment labels per turn and speaker (`engine.affect`, `engine.affect_bin`),
+  opt-in: they need a program of their own, and such labels are least reliable where they are most
+  wanted, in natural talk at home.
+- A repair stage (`engine.repair`, `engine.repair_bin`, `engine.repair_batch`), opt-in, that rewrites
+  recognition errors through a language model into `text_repaired`. `text` stays the source of record; a
+  turn the model declines has no `text_repaired`, and `transcript.repair` counts the turns it left alone.
 
 ### Removed
 - `engine.offline_chunk_max_s`, `engine.recognition_mode`, `transcript.confidence`,
   `transcript.unattributed_word_count` and the words' `confidence`.
 
-### Added since 0.2.0
-- Schema version 3: every turn carries `duration_s` and `confidence` (the mean of its word
-  confidences), and `text_repaired` beside the verbatim `text`. `transcript.repair` names the
-  model that wrote it and counts the turns it left unchanged.
-- Per-turn voice emotion and text sentiment from the new affect stage (`engine.affect`, on by
-  default; `engine.affect_bin`), with speaker-level duration-weighted averages.
-- A repair stage (`engine.repair`, off by default; `engine.repair_bin`,
-  `engine.repair_batch`) that rewrites ASR errors through a language model. `text` stays the
-  source of record; a turn the model declines has no `text_repaired`.
-- `--format yaml` renders the document as a flat, per-turn YAML view; it is now the default for
-  `convodump media run`, both on stdout and in `--out-dir`. `--format json|text` and
-  `--format both` (JSON and YAML from one transcription, needs `--out-dir`) accompany it.
-  `--output json|ndjson` keeps printing the compact JSON document.
+### Fixed
+- A turn whose text opens with an apostrophe made the YAML view unreadable.
 
 ## [0.2.0] - 2026-11-18
 

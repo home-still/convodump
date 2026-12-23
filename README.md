@@ -10,7 +10,7 @@ media file ──upload──▶ convodump server
                           ├─ nemo-speech transcribe ─ each speaker's turn heard on its own
                           ├─ listener ─ the same turns heard by a second recognizer (opt-in)
                           ├─ voice   ─ pitch and level of each turn against that speaker's usual
-                          ├─ affect  ─ per-turn emotion and sentiment
+                          ├─ affect  ─ per-turn emotion and sentiment (opt-in)
                           └─ repair  ─ per-turn repaired text (opt-in)
                                        ─▶ one JSON or YAML document
 ```
@@ -121,6 +121,9 @@ unreachable, `4` partial success (some files failed).
   10 s in all, or whose pitch wanders too far to be one voice (a quarter of it over half an octave from the
   median: somebody far from the microphone, mostly). It says how something was said, never what was felt.
 * `talk_time_s` is the length of a speaker's turns.
+* `emotion` and `sentiment` are there only with `engine.affect`. Take them as hints: such models learn from
+  acted and podcast speech, and a strong one that treats men and women alike still misreads some speakers
+  throughout ([doi:10.1109/TPAMI.2023.3263585](https://doi.org/10.1109/TPAMI.2023.3263585)).
 * A transcript with text but no word timings is an error, not a degraded result.
 * `text` is what was heard and is the source of record. `text_repaired` is the same words with ASR
   errors repaired by `engine.repair_bin` (opt-in, `engine.repair: true`); it is absent when that stage
@@ -175,7 +178,7 @@ server:
   bind: 127.0.0.1:7450
   token: "<token>"
 engine:
-  affect: true          # per-turn emotion + sentiment
+  affect: false         # opt-in: per-turn emotion and sentiment labels, needs engine.affect_bin
   repair: false         # opt-in: needs a reachable model endpoint
   listener:             # opt-in: a second recognizer, for better words and a real confidence
     url: http://127.0.0.1:7491/v1/audio/transcriptions

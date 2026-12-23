@@ -52,7 +52,7 @@ engine:
   # Diarizer preset passed to `nemo-speech diarize`; empty = the engine's own default.
   diarization_preset: v3-offline
   # Voice emotion and text sentiment per turn; false leaves those fields out of the document.
-  affect: true
+  affect: false
   # Program that runs the affect stage; it is handed the decoded wav and a JSON plan.
   affect_bin: convodump-affect
   # argv prefix for affect_bin, as `wrapper` is for nemo-speech; empty = none.

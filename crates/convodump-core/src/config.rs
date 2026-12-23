@@ -65,7 +65,7 @@ pub struct EngineConfig {
     pub listener: ListenerConfig,
     /// Diarizer preset passed to `nemo-speech`; empty = the engine's own default.
     pub diarization_preset: String,
-    /// Voice emotion and text sentiment per turn. `false` leaves the fields out of the document.
+    /// Voice emotion and text sentiment per turn; needs `affect_bin`. `false` leaves the fields out.
     pub affect: bool,
     /// Program that runs the affect stage; it is handed the decoded wav and a JSON plan.
     pub affect_bin: String,
@@ -145,7 +145,7 @@ impl Default for EngineConfig {
             turn_pad_s: 0.1,
             listener: ListenerConfig::default(),
             diarization_preset: "v3-offline".into(),
-            affect: true,
+            affect: false,
             affect_bin: "convodump-affect".into(),
             affect_wrapper: Vec::new(),
             emotion_model: "ehcalabres/wav2vec2-lg-xlsr-en-speech-emotion-recognition".into(),
