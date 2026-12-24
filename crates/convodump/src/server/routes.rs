@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 use super::auth::bearer_matches;
-use super::AppState;
+use super::{AppState, JOB_PREFIX};
 
 const MAX_LANGUAGE_CHARS: usize = 16;
 const FALLBACK_FILE_NAME: &str = "input";
@@ -200,7 +200,7 @@ pub async fn post_media(
 
     // Deleted when this handler ends, on success, failure or client disconnect.
     let job = tempfile::Builder::new()
-        .prefix("job-")
+        .prefix(JOB_PREFIX)
         .tempdir_in(&state.work_dir)
         .map_err(ApiError::internal)?;
     let job_id = job
