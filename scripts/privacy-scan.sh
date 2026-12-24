@@ -18,6 +18,9 @@ EMAIL='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 EMAIL_ALLOWED='@(users\.noreply\.github\.com|example\.com)$'
 ALLOWED_COMMIT_EMAIL='@users\.noreply\.github\.com$'
 GITHUB_WEB_EMAIL='noreply@'"github.com"
+# The one commit of main that carries an address and stays: GitHub's merge button wrote it, and only rewriting main would take it out. Merge by pushing the branch to main
+# as a fast-forward, never with the button.
+KNOWN_COMMIT='08b420b9ffa9615041d6bb286362059db3313c96'
 
 MODE="${1:-}"
 TARGET="${2:-}"
@@ -107,7 +110,7 @@ scan_history() {
     if ! printf '%s' "$email" | grep -qE "$ALLOWED_COMMIT_EMAIL" && [ "$email" != "$GITHUB_WEB_EMAIL" ]; then
       hit "commit-metadata" 1 commit-email-not-noreply
     fi
-  done < <(git log --format='%ae%n%ce' $range | sort -u)
+  done < <(git log --format='%H %ae%n%H %ce' $range | grep -v "^$KNOWN_COMMIT " | cut -d' ' -f2- | sort -u)
   # commit messages: generic rules and denylist
   git log --format='%B' $range > "$WORK/messages" || true
   scan_text "commit-message" "$WORK/messages"
