@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+- A server that was killed in the middle of a job left the job's folder in `server.work_dir`, with the
+  sound and every word heard in it. The next start deletes such folders (`job-*`), and does not start
+  when it cannot.
+
 ## [0.3.0] - 2026-12-23
 
 ### Changed

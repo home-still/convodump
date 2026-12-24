@@ -11,7 +11,7 @@ use tokio::process::Command;
 use crate::cli::{ServerRunArgs, ServerStatusArgs};
 use crate::client;
 use crate::exit::ExitError;
-use crate::server::{router, AppState};
+use crate::server::{clear_left_jobs, router, AppState};
 
 pub async fn status(
     args: ServerStatusArgs,
@@ -196,6 +196,20 @@ pub async fn run(args: ServerRunArgs, global: &GlobalArgs, reporter: Arc<dyn Rep
             return hs_common::exit_codes::USAGE_ERROR;
         }
     };
+    match clear_left_jobs(&work_dir) {
+        Ok(0) => {}
+        Ok(left) => tracing::warn!(left, "deleted the jobs a killed server left behind"),
+        Err(e) => {
+            ExitError::usage(format!(
+                "cannot delete the jobs a killed server left in {}",
+                work_dir.display()
+            ))
+            .why(format!("{e}; they hold sound and words"))
+            .fix("delete the job-* folders there, or set server.work_dir to a folder of its own")
+            .report(&reporter);
+            return hs_common::exit_codes::USAGE_ERROR;
+        }
+    }
     tracing::info!(%bind, engine_version = %engine.version, "convodump server listening");
     let app = router(AppState::new(cfg, engine, work_dir));
     let served = axum::serve(listener, app)
