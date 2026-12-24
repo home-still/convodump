@@ -72,7 +72,7 @@ unreachable, `4` partial success (some files failed).
 ```json
 {
   "schema_version": 4,
-  "convodump_version": "0.3.0",
+  "convodump_version": "0.3.1",
   "source": { "file_name": "talk.m4a", "size_bytes": 123456, "sha256": "…" },
   "media": {
     "format_name": "mov,mp4,m4a,3gp,3g2,mj2", "format_long_name": "QuickTime / MOV",
